@@ -1,0 +1,61 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Usuario {
+  id        Int          @id @default(autoincrement())
+  nome      String
+  email     String       @unique
+  senha     String
+  criadoEm  DateTime     @default(now())
+  pets      Pet[]
+  curtidas  Curtida[]
+  comentarios Comentario[]
+}
+
+model Pet {
+  id         Int        @id @default(autoincrement())
+  nome       String
+  especie    String
+  raca       String?
+  bio        String?
+  fotoPerfil String?
+  usuarioId  Int
+  usuario    Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  postagens  Postagem[]
+}
+
+model Postagem {
+  id          Int          @id @default(autoincrement())
+  legenda     String?
+  midiaUrl    String
+  tipoMidia   String       // "foto" ou "video"
+  criadoEm    DateTime     @default(now())
+  petId       Int
+  pet         Pet          @relation(fields: [petId], references: [id], onDelete: Cascade)
+  curtidas    Curtida[]
+  comentarios Comentario[]
+}
+
+model Curtida {
+  id         Int      @id @default(autoincrement())
+  usuarioId  Int
+  postagemId Int
+  usuario    Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  postagem   Postagem @relation(fields: [postagemId], references: [id], onDelete: Cascade)
+}
+
+model Comentario {
+  id         Int      @id @default(autoincrement())
+  texto      String
+  criadoEm   DateTime @default(now())
+  usuarioId  Int
+  postagemId Int
+  usuario    Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  postagem   Postagem @relation(fields: [postagemId], references: [id], onDelete: Cascade)
+}
