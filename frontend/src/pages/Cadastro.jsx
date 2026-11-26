@@ -1,17 +1,42 @@
 import { useState } from 'react';
 import mascote from '../assets/mascote.png';
+import { API_URL } from '../services/api';
 import './Auth.css';
 
-export default function Cadastro({ irParaLogin }) {
+export default function Cadastro({ irParaLogin, onCadastroSucesso }) {
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [erro, setErro] = useState('');
+  const [carregando, setCarregando] = useState(false);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    console.log('Dados de cadastro:', { nome, email, senha });
-    // Aqui vamos conectar com a rota POST /api/usuarios do backend
+    setErro('');
+    setCarregando(true);
+
+    try {
+      const resposta = await fetch(`${API_URL}/auth/cadastro`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome, email, senha }),
+      });
+
+      const dados = await resposta.json();
+
+      if (!resposta.ok) {
+        setErro(dados.erro || 'Erro ao criar conta.');
+        setCarregando(false);
+        return;
+      }
+
+      onCadastroSucesso(dados.usuario, dados.token);
+    } catch {
+      setErro('Erro ao conectar com o servidor. Verifique se o back-end está rodando.');
+    } finally {
+      setCarregando(false);
+    }
   }
 
   return (
@@ -26,6 +51,12 @@ export default function Cadastro({ irParaLogin }) {
         />
 
         <form className="auth-form" onSubmit={handleSubmit}>
+          {erro && (
+            <p style={{ color: '#b54747', fontSize: '13px', textAlign: 'center', fontWeight: 600 }}>
+              {erro}
+            </p>
+          )}
+
           <div className="input-group">
             <label htmlFor="cad-nome">Nome completo</label>
             <div className="input-wrapper">
@@ -71,23 +102,13 @@ export default function Cadastro({ irParaLogin }) {
                 onClick={() => setMostrarSenha(!mostrarSenha)}
                 aria-label="Mostrar ou ocultar senha"
               >
-                {mostrarSenha ? (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                ) : (
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                )}
+                {mostrarSenha ? 'Ocultar' : 'Ver'}
               </button>
             </div>
           </div>
 
-          <button type="submit" className="auth-button">
-            Criar conta <span>→</span>
+          <button type="submit" className="auth-button" disabled={carregando}>
+            {carregando ? 'Criando conta...' : 'Criar conta'} <span>→</span>
           </button>
         </form>
 
