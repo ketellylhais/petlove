@@ -5,6 +5,7 @@ import Login from './pages/Login';
 import Cadastro from './pages/Cadastro';
 import Feed from './pages/Feed';
 import Perfil from './pages/Perfil';
+import PerfilPublico from './pages/PerfilPublico';
 import CriarPublicacao from './pages/CriarPublicacao';
 import Explorar from './pages/Explorar';
 import Interacoes from './pages/Interacoes';
@@ -26,6 +27,7 @@ export default function App() {
   const [seguidoresCount, setSeguidoresCount] = useState(0);
   const [atividades, setAtividades] = useState([]);
   const [postAbertoId, setPostAbertoId] = useState(null);
+  const [perfilVisitado, setPerfilVisitado] = useState(null);
 
   const carregarTudo = useCallback(async (userId) => {
     try {
@@ -53,6 +55,38 @@ export default function App() {
     carregarTudo(usuario?.id);
   }, [usuario?.id, carregarTudo]);
 
+  async function abrirPerfilUsuario(alvo) {
+    const alvoId = typeof alvo === 'object' ? alvo?.id : Number(alvo);
+    if (!alvoId || alvoId === usuario?.id) {
+      setPerfilVisitado(null);
+      setPostAbertoId(null);
+      setTela('perfil');
+      return;
+    }
+
+    if (typeof alvo === 'object' && alvo.nome) {
+      setPostAbertoId(null);
+      setPerfilVisitado(alvo);
+      setTela('perfil-publico');
+      return;
+    }
+
+    try {
+      const resposta = await fetch(`${API_URL}/auth/usuarios`);
+      if (resposta.ok) {
+        const lista = await resposta.json();
+        const encontrado = lista.find((u) => u.id === alvoId);
+        if (encontrado) {
+          setPostAbertoId(null);
+          setPerfilVisitado(encontrado);
+          setTela('perfil-publico');
+        }
+      }
+    } catch (error) {
+      console.error('Erro ao abrir perfil:', error);
+    }
+  }
+
   function autenticarUsuario(dadosUsuario, token) {
     localStorage.setItem('petlove_usuario', JSON.stringify(dadosUsuario));
     localStorage.setItem('petlove_token', token);
@@ -65,6 +99,7 @@ export default function App() {
     localStorage.removeItem('petlove_token');
     setUsuario(null);
     setPostAbertoId(null);
+    setPerfilVisitado(null);
     setTela('login');
   }
 
@@ -222,7 +257,6 @@ export default function App() {
     }
   }
 
-
   async function adicionarPet({ nome, arquivo }) {
     if (!usuario) return;
     const formData = new FormData();
@@ -270,6 +304,14 @@ export default function App() {
         setSeguindoIds((lista) =>
           seguindo ? [...lista, alvoId] : lista.filter((id) => id !== alvoId)
         );
+        setPerfilVisitado((atual) =>
+          atual && atual.id === alvoId
+            ? {
+                ...atual,
+                seguidoresCount: (atual.seguidoresCount ?? 0) + (seguindo ? 1 : -1),
+              }
+            : atual
+        );
       }
     } catch (error) {
       console.error('Erro ao seguir:', error);
@@ -287,11 +329,10 @@ export default function App() {
         />
       );
     }
-    
+
     return (
       <Login
         irParaCadastro={() => setTela('cadastro')}
-        irParaEsqueciSenha={() => setTela('esqueci-senha')}
         onLoginSucesso={autenticarUsuario}
       />
     );
@@ -335,6 +376,7 @@ export default function App() {
           onAlternarSeguir={alternarSeguir}
           onAbrirPost={(post) => setPostAbertoId(post.id)}
           mudarTela={setTela}
+          onAbrirPerfil={abrirPerfilUsuario}
         />
       )}
 
@@ -364,6 +406,19 @@ export default function App() {
           onCurtir={alternarCurtida}
           onAbrirPost={(post) => setPostAbertoId(post.id)}
           mudarTela={setTela}
+          onAbrirPerfil={abrirPerfilUsuario}
+        />
+      )}
+
+      {tela === 'perfil-publico' && (
+        <PerfilPublico
+          perfil={perfilVisitado}
+          usuarioAtual={usuario}
+          postagens={postagens}
+          seguindoIds={seguindoIds}
+          onAlternarSeguir={alternarSeguir}
+          onAbrirPost={(post) => setPostAbertoId(post.id)}
+          mudarTela={setTela}
         />
       )}
 
@@ -376,6 +431,7 @@ export default function App() {
         onExcluirPost={excluirPublicacao}
         onComentar={enviarComentario}
         onApagarComentario={apagarComentario}
+        onAbrirPerfil={abrirPerfilUsuario}
       />
     </>
   );

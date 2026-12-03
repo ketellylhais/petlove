@@ -6,15 +6,23 @@ export default function PostModal({
   onFechar,
   onCurtir,
   onSalvar,
+  onExcluirPost,
   onComentar,
   onApagarComentario,
+  onAbrirPerfil,
 }) {
   const [textoComentario, setTextoComentario] = useState('');
   const [coracaoAnimado, setCoracaoAnimado] = useState(false);
+  const [confirmandoExclusao, setConfirmandoExclusao] = useState(false);
 
   if (!post) return null;
 
-  const jaCurtiu = post.curtidasUsuarios?.includes(usuarioAtual?.id) || post.curtido;
+  const ehDono =
+    usuarioAtual?.id != null &&
+    Number(post.usuarioId) === Number(usuarioAtual.id);
+
+  const jaCurtiu =
+    post.curtidasUsuarios?.includes(usuarioAtual?.id) || post.curtido;
   const jaSalvou = post.salvosUsuarios?.includes(usuarioAtual?.id);
 
   function handleDuploClique() {
@@ -32,20 +40,115 @@ export default function PostModal({
     setTextoComentario('');
   }
 
+  function handleFechar() {
+    setConfirmandoExclusao(false);
+    onFechar();
+  }
+
   return (
-    <div className="modal-backdrop" onClick={onFechar}>
+    <div className="modal-backdrop" onClick={handleFechar}>
       <div className="modal-post-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-post-top">
           <div>
             <strong className="modal-pet-title">{post.petNome}</strong>
             {post.autorNome && (
-              <span className="modal-author-sub"> • por {post.autorNome}</span>
+              <span
+                className="modal-author-sub"
+                onClick={() => onAbrirPerfil && onAbrirPerfil(post.usuarioId)}
+                style={{
+                  cursor: onAbrirPerfil ? 'pointer' : 'default',
+                  textDecoration: onAbrirPerfil ? 'underline' : 'none',
+                }}
+              >
+                {' '}
+                • por {post.autorNome}
+              </span>
             )}
           </div>
-          <button type="button" className="icon-circle-btn" onClick={onFechar}>
-            ✕
-          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {ehDono && !confirmandoExclusao && (
+              <button
+                type="button"
+                onClick={() => setConfirmandoExclusao(true)}
+                style={{
+                  background: '#fdf6f6',
+                  border: '1px solid #e2b8b8',
+                  borderRadius: '8px',
+                  color: '#b54747',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  padding: '4px 10px',
+                  cursor: 'pointer',
+                }}
+              >
+                Excluir
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-circle-btn"
+              onClick={handleFechar}
+            >
+              ✕
+            </button>
+          </div>
         </div>
+
+        {ehDono && confirmandoExclusao && (
+          <div
+            style={{
+              backgroundColor: '#fdf6f6',
+              borderTop: '1px solid #e2b8b8',
+              borderBottom: '1px solid #e2b8b8',
+              padding: '10px 16px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            <span style={{ fontSize: '12px', color: '#b54747', fontWeight: 600 }}>
+              Apagar esta publicação?
+            </span>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <button
+                type="button"
+                onClick={() => setConfirmandoExclusao(false)}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: '#e6e2d8',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmandoExclusao(false);
+                  onExcluirPost(post.id);
+                }}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: '#b54747',
+                  color: '#ffffff',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Confirmar
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="modal-img-wrapper" onDoubleClick={handleDuploClique}>
           <img src={post.imagem} alt={post.petNome} className="modal-full-img" />
@@ -83,19 +186,37 @@ export default function PostModal({
 
           <div className="modal-comments-list">
             {!post.comentarios || post.comentarios.length === 0 ? (
-              <p className="page-subtitle">Nenhum comentário ainda. Seja o primeiro!</p>
+              <p className="page-subtitle">
+                Nenhum comentário ainda. Seja o primeiro!
+              </p>
             ) : (
               post.comentarios.map((c) => {
                 const podeApagar =
-                  c.usuarioId === usuarioAtual?.id || post.usuarioId === usuarioAtual?.id;
+                  Number(c.usuarioId) === Number(usuarioAtual?.id) ||
+                  Number(post.usuarioId) === Number(usuarioAtual?.id);
                 return (
                   <div
                     key={c.id}
                     className="comment-item"
-                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '8px',
+                    }}
                   >
                     <div>
-                      <strong>{c.autor}:</strong> <span>{c.texto}</span>
+                      <strong
+                        onClick={() =>
+                          onAbrirPerfil && onAbrirPerfil(c.usuarioId)
+                        }
+                        style={{
+                          cursor: onAbrirPerfil ? 'pointer' : 'default',
+                        }}
+                      >
+                        {c.autor}:
+                      </strong>{' '}
+                      <span>{c.texto}</span>
                     </div>
                     {podeApagar && (
                       <button

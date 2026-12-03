@@ -10,6 +10,7 @@ export default function Explorar({
   seguindoIds,
   onAlternarSeguir,
   onAbrirPost,
+  onAbrirPerfil,
   mudarTela,
 }) {
   const [busca, setBusca] = useState('');
@@ -95,8 +96,16 @@ export default function Explorar({
                   : '';
               return (
                 <div key={u.id} className="suggested-card">
-                  <div className="suggested-info">
-                    <img src={mascote} alt={u.nome} className="suggested-avatar" />
+                  <div
+                    className="suggested-info"
+                    onClick={() => onAbrirPerfil && onAbrirPerfil(u)}
+                    style={{ cursor: 'pointer', flex: 1 }}
+                  >
+                    <img
+                      src={u.avatar || mascote}
+                      alt={u.nome}
+                      className="suggested-avatar"
+                    />
                     <div>
                       <div className="post-pet-name">{u.nome}</div>
                       <div className="profile-handle" style={{ fontSize: '12px' }}>
@@ -108,7 +117,10 @@ export default function Explorar({
                   <button
                     type="button"
                     className={`follow-btn ${seguindo ? 'seguindo' : ''}`}
-                    onClick={() => onAlternarSeguir(u.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAlternarSeguir(u.id);
+                    }}
                   >
                     {seguindo ? 'Seguindo' : 'Seguir'}
                   </button>
