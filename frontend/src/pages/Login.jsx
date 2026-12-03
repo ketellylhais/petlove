@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import mascote from '../assets/mascote.png';
 import { API_URL } from '../services/api';
-import './auth.css';
+import './Auth.css';
 
 export default function Login({ irParaCadastro, onLoginSucesso }) {
   const [email, setEmail] = useState('');
