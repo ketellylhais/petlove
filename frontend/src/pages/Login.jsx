@@ -32,7 +32,7 @@ export default function Login({ irParaCadastro, onLoginSucesso }) {
 
       onLoginSucesso(dados.usuario, dados.token);
     } catch {
-      setErro('Erro ao conectar com o servidor. Verifique se o back-end está rodando.');
+      setErro('Erro ao conectar com o servidor.');
     } finally {
       setCarregando(false);
     }
