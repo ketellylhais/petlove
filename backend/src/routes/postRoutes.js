@@ -14,14 +14,13 @@ if (!fs.existsSync(uploadDir)) {
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadDir),
   filename: (req, file, cb) => {
-    const extensao = path.extname(file.originalname);
-    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${extensao}`);
+    const ext = path.extname(file.originalname);
+    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
   },
 });
-
 const upload = multer({ storage });
 
-// GET /api/postagens - Lista todas as postagens para o Feed
+// GET /api/postagens
 router.get('/', async (req, res) => {
   try {
     const postagens = await prisma.postagem.findMany({
@@ -30,6 +29,7 @@ router.get('/', async (req, res) => {
           include: { usuario: { select: { id: true, nome: true } } },
         },
         curtidas: true,
+        salvos: true,
         comentarios: {
           include: { usuario: { select: { id: true, nome: true } } },
           orderBy: { criadoEm: 'asc' },
@@ -47,6 +47,7 @@ router.get('/', async (req, res) => {
       imagem: post.midiaUrl,
       curtidas: post.curtidas.length,
       curtidasUsuarios: post.curtidas.map((c) => c.usuarioId),
+      salvosUsuarios: post.salvos.map((s) => s.usuarioId),
       comentarios: post.comentarios.map((c) => ({
         id: c.id,
         usuarioId: c.usuarioId,
@@ -62,7 +63,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-// POST /api/postagens - Cria nova postagem com foto
+// POST /api/postagens
 router.post('/', upload.single('imagem'), async (req, res) => {
   try {
     const { usuarioId, petNome, legenda } = req.body;
@@ -72,6 +73,7 @@ router.post('/', upload.single('imagem'), async (req, res) => {
 
     const userIdNum = Number(usuarioId);
     const nomeDoPet = (petNome || 'Meu Pet').trim();
+    const midiaUrl = `http://localhost:3001/uploads/${req.file.filename}`;
 
     let pet = await prisma.pet.findFirst({
       where: { usuarioId: userIdNum, nome: nomeDoPet },
@@ -82,12 +84,11 @@ router.post('/', upload.single('imagem'), async (req, res) => {
         data: {
           nome: nomeDoPet,
           especie: 'Pet',
+          foto: midiaUrl,
           usuarioId: userIdNum,
         },
       });
     }
-
-    const midiaUrl = `http://localhost:3001/uploads/${req.file.filename}`;
 
     const novaPostagem = await prisma.postagem.create({
       data: {
@@ -110,6 +111,7 @@ router.post('/', upload.single('imagem'), async (req, res) => {
       imagem: novaPostagem.midiaUrl,
       curtidas: 0,
       curtidasUsuarios: [],
+      salvosUsuarios: [],
       comentarios: [],
     });
   } catch (error) {
@@ -118,7 +120,42 @@ router.post('/', upload.single('imagem'), async (req, res) => {
   }
 });
 
-// POST /api/postagens/:id/curtir - Alterna ou aplica curtida no banco
+// DELETE /api/postagens/:id - Apaga uma publicação do banco e a foto do servidor
+router.delete('/:id', async (req, res) => {
+  try {
+    const postagemId = Number(req.params.id);
+    const usuarioId = Number(req.body.usuarioId);
+
+    const postagem = await prisma.postagem.findUnique({
+      where: { id: postagemId },
+      include: { pet: true },
+    });
+
+    if (!postagem) {
+      return res.status(404).json({ erro: 'Publicação não encontrada.' });
+    }
+
+    if (usuarioId && postagem.pet.usuarioId !== usuarioId) {
+      return res.status(403).json({ erro: 'Você só pode apagar suas próprias publicações.' });
+    }
+
+    if (postagem.midiaUrl) {
+      const nomeArquivo = path.basename(postagem.midiaUrl);
+      const caminhoArquivo = path.join(uploadDir, nomeArquivo);
+      if (fs.existsSync(caminhoArquivo)) {
+        fs.unlinkSync(caminhoArquivo);
+      }
+    }
+
+    await prisma.postagem.delete({ where: { id: postagemId } });
+    return res.json({ mensagem: 'Publicação excluída com sucesso.' });
+  } catch (error) {
+    console.error('Erro ao apagar publicação:', error);
+    return res.status(500).json({ erro: 'Erro ao apagar publicação.' });
+  }
+});
+
+// POST /api/postagens/:id/curtir
 router.post('/:id/curtir', async (req, res) => {
   try {
     const postagemId = Number(req.params.id);
@@ -133,6 +170,23 @@ router.post('/:id/curtir', async (req, res) => {
       await prisma.curtida.delete({ where: { id: curtidaExistente.id } });
     } else if (!curtidaExistente) {
       await prisma.curtida.create({ data: { postagemId, usuarioId } });
+
+      const post = await prisma.postagem.findUnique({
+        where: { id: postagemId },
+        include: { pet: true },
+      });
+
+      if (post && post.pet.usuarioId !== usuarioId) {
+        await prisma.notificacao.create({
+          data: {
+            tipo: 'curtida',
+            texto: `curtiu a foto de ${post.pet.nome}.`,
+            miniatura: post.midiaUrl,
+            destinoId: post.pet.usuarioId,
+            origemId: usuarioId,
+          },
+        });
+      }
     }
 
     const totalCurtidas = await prisma.curtida.count({ where: { postagemId } });
@@ -145,7 +199,30 @@ router.post('/:id/curtir', async (req, res) => {
   }
 });
 
-// POST /api/postagens/:id/comentar - Cria um novo comentário
+// POST /api/postagens/:id/salvar
+router.post('/:id/salvar', async (req, res) => {
+  try {
+    const postagemId = Number(req.params.id);
+    const usuarioId = Number(req.body.usuarioId);
+
+    const existente = await prisma.salvo.findFirst({
+      where: { postagemId, usuarioId },
+    });
+
+    if (existente) {
+      await prisma.salvo.delete({ where: { id: existente.id } });
+      return res.json({ salvo: false });
+    }
+
+    await prisma.salvo.create({ data: { postagemId, usuarioId } });
+    return res.json({ salvo: true });
+  } catch (error) {
+    console.error('Erro ao salvar publicação:', error);
+    return res.status(500).json({ erro: 'Erro ao salvar publicação.' });
+  }
+});
+
+// POST /api/postagens/:id/comentar
 router.post('/:id/comentar', async (req, res) => {
   try {
     const postagemId = Number(req.params.id);
@@ -161,8 +238,23 @@ router.post('/:id/comentar', async (req, res) => {
         postagemId,
         usuarioId: Number(usuarioId),
       },
-      include: { usuario: { select: { nome: true } } },
+      include: {
+        usuario: { select: { nome: true } },
+        postagem: { include: { pet: true } },
+      },
     });
+
+    if (comentario.postagem.pet.usuarioId !== Number(usuarioId)) {
+      await prisma.notificacao.create({
+        data: {
+          tipo: 'curtida',
+          texto: `comentou na foto de ${comentario.postagem.pet.nome}: "${texto.trim()}"`,
+          miniatura: comentario.postagem.midiaUrl,
+          destinoId: comentario.postagem.pet.usuarioId,
+          origemId: Number(usuarioId),
+        },
+      });
+    }
 
     return res.status(201).json({
       id: comentario.id,
@@ -176,11 +268,10 @@ router.post('/:id/comentar', async (req, res) => {
   }
 });
 
-// DELETE /api/postagens/comentarios/:comentarioId - Apaga um comentário
+// DELETE /api/postagens/comentarios/:comentarioId
 router.delete('/comentarios/:comentarioId', async (req, res) => {
   try {
-    const comentarioId = Number(req.params.comentarioId);
-    await prisma.comentario.delete({ where: { id: comentarioId } });
+    await prisma.comentario.delete({ where: { id: Number(req.params.comentarioId) } });
     return res.json({ mensagem: 'Comentário removido.' });
   } catch (error) {
     console.error('Erro ao apagar comentário:', error);

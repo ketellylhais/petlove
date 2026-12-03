@@ -7,22 +7,19 @@ const authRoutes = require('./src/routes/authRoutes');
 const postRoutes = require('./src/routes/postRoutes');
 
 const app = express();
+const PORT = process.env.PORT || 3001;
 
 app.use(cors());
 app.use(express.json());
-
-// Libera acesso público às fotos salvas na pasta uploads
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-
-// Rotas da API
-app.get('/api/status', (req, res) => {
-  res.json({ status: 'API PetLove rodando!' });
-});
 
 app.use('/api/auth', authRoutes);
 app.use('/api/postagens', postRoutes);
 
-const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Servidor PetLove rodando em http://localhost:${PORT}`);
+});
+
+server.on('error', (err) => {
+  console.error('Erro ao iniciar servidor:', err);
 });

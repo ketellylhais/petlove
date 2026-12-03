@@ -5,11 +5,17 @@ import './AppPages.css';
 export default function Feed({
   postagens,
   usuarioAtual,
+  seguindoIds = [],
   onCurtir,
   onAbrirPost,
   mudarTela,
 }) {
   const [filtro, setFiltro] = useState('para-voce');
+
+  const listaExibida =
+    filtro === 'seguindo'
+      ? postagens.filter((p) => seguindoIds.includes(p.usuarioId))
+      : postagens;
 
   return (
     <div className="app-shell">
@@ -49,13 +55,15 @@ export default function Feed({
           </button>
         </div>
 
-        {postagens.length === 0 ? (
+        {listaExibida.length === 0 ? (
           <p className="page-subtitle" style={{ textAlign: 'center', marginTop: '32px' }}>
-            Nenhuma publicação no feed ainda. Clique no <strong>+</strong> abaixo para postar!
+            {filtro === 'seguindo'
+              ? 'Você ainda não segue ninguém com publicações. Visite a aba Explorar!'
+              : 'Nenhuma publicação no feed ainda. Clique no + abaixo para postar!'}
           </p>
         ) : (
           <main className="posts-masonry">
-            {postagens.map((post) => {
+            {listaExibida.map((post) => {
               const jaCurtiu =
                 post.curtidasUsuarios?.includes(usuarioAtual?.id) || post.curtido;
 

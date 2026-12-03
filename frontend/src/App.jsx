@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { API_URL } from './services/api';
 import './pages/AppPages.css';
 import Login from './pages/Login';
 import Cadastro from './pages/Cadastro';
-import EsqueciSenha from './pages/EsqueciSenha';
 import Feed from './pages/Feed';
 import Perfil from './pages/Perfil';
 import CriarPublicacao from './pages/CriarPublicacao';
@@ -24,47 +23,40 @@ export default function App() {
   const [meusPets, setMeusPets] = useState([]);
   const [postagens, setPostagens] = useState([]);
   const [seguindoIds, setSeguindoIds] = useState([]);
-  const [atividades] = useState([]);
+  const [seguidoresCount, setSeguidoresCount] = useState(0);
+  const [atividades, setAtividades] = useState([]);
   const [postAbertoId, setPostAbertoId] = useState(null);
 
-  useEffect(() => {
-    async function buscarPostagens() {
-      try {
-        const resposta = await fetch(`${API_URL}/postagens`);
-        if (resposta.ok) {
-          const lista = await resposta.json();
-          setPostagens(lista);
-        }
-      } catch (error) {
-        console.error('Erro ao buscar postagens:', error);
-      }
-    }
-    buscarPostagens();
-  }, []);
-
-  async function recarregarFeed() {
+  const carregarTudo = useCallback(async (userId) => {
     try {
-      const resposta = await fetch(`${API_URL}/postagens`);
-      if (resposta.ok) {
-        const lista = await resposta.json();
-        setPostagens(lista);
+      const resPosts = await fetch(`${API_URL}/postagens`);
+      if (resPosts.ok) {
+        setPostagens(await resPosts.json());
+      }
+
+      if (userId) {
+        const resSocial = await fetch(`${API_URL}/auth/usuario/${userId}/dados-sociais`);
+        if (resSocial.ok) {
+          const dados = await resSocial.json();
+          setMeusPets(dados.pets || []);
+          setSeguindoIds(dados.seguindoIds || []);
+          setSeguidoresCount(dados.seguidoresCount || 0);
+          setAtividades(dados.notificacoes || []);
+        }
       }
     } catch (error) {
-      console.error('Erro ao buscar postagens:', error);
+      console.error('Erro ao carregar dados:', error);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    carregarTudo(usuario?.id);
+  }, [usuario?.id, carregarTudo]);
 
   function autenticarUsuario(dadosUsuario, token) {
-    const usuarioCompleto = {
-      bio: '',
-      localizacao: '',
-      avatar: null,
-      ...dadosUsuario,
-    };
-    localStorage.setItem('petlove_usuario', JSON.stringify(usuarioCompleto));
+    localStorage.setItem('petlove_usuario', JSON.stringify(dadosUsuario));
     localStorage.setItem('petlove_token', token);
-    setUsuario(usuarioCompleto);
-    recarregarFeed();
+    setUsuario(dadosUsuario);
     setTela('feed');
   }
 
@@ -78,27 +70,21 @@ export default function App() {
 
   async function excluirContaUsuario() {
     if (!usuario) return;
-
     try {
       const resposta = await fetch(`${API_URL}/auth/usuario/${usuario.id}`, {
         method: 'DELETE',
       });
-
       if (resposta.ok) {
         setPostagens((lista) => lista.filter((p) => p.usuarioId !== usuario.id));
         sairDaConta();
-      } else {
-        alert('Não foi possível excluir a conta.');
       }
     } catch (error) {
       console.error('Erro ao excluir conta:', error);
-      alert('Erro ao conectar com o servidor.');
     }
   }
 
   async function alternarCurtida(id, apenasCurtir = false) {
     if (!usuario) return;
-
     try {
       const resposta = await fetch(`${API_URL}/postagens/${id}/curtir`, {
         method: 'POST',
@@ -114,13 +100,7 @@ export default function App() {
             const usuariosAtualizados = curtido
               ? Array.from(new Set([...(post.curtidasUsuarios || []), usuario.id]))
               : (post.curtidasUsuarios || []).filter((uid) => uid !== usuario.id);
-
-            return {
-              ...post,
-              curtidas,
-              curtido,
-              curtidasUsuarios: usuariosAtualizados,
-            };
+            return { ...post, curtidas, curtido, curtidasUsuarios: usuariosAtualizados };
           })
         );
       }
@@ -129,25 +109,46 @@ export default function App() {
     }
   }
 
+  async function alternarSalvarPost(postId) {
+    if (!usuario) return;
+    try {
+      const resposta = await fetch(`${API_URL}/postagens/${postId}/salvar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuarioId: usuario.id }),
+      });
+
+      if (resposta.ok) {
+        const { salvo } = await resposta.json();
+        setPostagens((lista) =>
+          lista.map((post) => {
+            if (post.id !== postId) return post;
+            const salvosAtualizados = salvo
+              ? Array.from(new Set([...(post.salvosUsuarios || []), usuario.id]))
+              : (post.salvosUsuarios || []).filter((uid) => uid !== usuario.id);
+            return { ...post, salvosUsuarios: salvosAtualizados };
+          })
+        );
+      }
+    } catch (error) {
+      console.error('Erro ao salvar publicação:', error);
+    }
+  }
+
   async function enviarComentario(postId, texto) {
     if (!usuario || !texto.trim()) return;
-
     try {
       const resposta = await fetch(`${API_URL}/postagens/${postId}/comentar`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ usuarioId: usuario.id, texto }),
       });
-
       if (resposta.ok) {
         const novoComentario = await resposta.json();
         setPostagens((lista) =>
           lista.map((post) =>
             post.id === postId
-              ? {
-                  ...post,
-                  comentarios: [...(post.comentarios || []), novoComentario],
-                }
+              ? { ...post, comentarios: [...(post.comentarios || []), novoComentario] }
               : post
           )
         );
@@ -159,20 +160,16 @@ export default function App() {
 
   async function apagarComentario(postId, comentarioId) {
     try {
-      const resposta = await fetch(
-        `${API_URL}/postagens/comentarios/${comentarioId}`,
-        { method: 'DELETE' }
-      );
-
+      const resposta = await fetch(`${API_URL}/postagens/comentarios/${comentarioId}`, {
+        method: 'DELETE',
+      });
       if (resposta.ok) {
         setPostagens((lista) =>
           lista.map((post) =>
             post.id === postId
               ? {
                   ...post,
-                  comentarios: (post.comentarios || []).filter(
-                    (c) => c.id !== comentarioId
-                  ),
+                  comentarios: (post.comentarios || []).filter((c) => c.id !== comentarioId),
                 }
               : post
           )
@@ -183,9 +180,26 @@ export default function App() {
     }
   }
 
+  async function excluirPublicacao(postId) {
+    if (!usuario) return;
+    try {
+      const resposta = await fetch(`${API_URL}/postagens/${postId}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuarioId: usuario.id }),
+      });
+
+      if (resposta.ok) {
+        setPostagens((lista) => lista.filter((p) => p.id !== postId));
+        setPostAbertoId(null);
+      }
+    } catch (error) {
+      console.error('Erro ao excluir publicação:', error);
+    }
+  }
+
   async function adicionarPublicacao({ petNome, legenda, arquivo }) {
     if (!usuario) return;
-
     const formData = new FormData();
     formData.append('imagem', arquivo);
     formData.append('usuarioId', usuario.id);
@@ -197,44 +211,70 @@ export default function App() {
         method: 'POST',
         body: formData,
       });
-
       if (resposta.ok) {
         const novaPostagem = await resposta.json();
         setPostagens((anteriores) => [novaPostagem, ...anteriores]);
+        carregarTudo(usuario.id);
         setTela('feed');
-      } else {
-        alert('Erro ao publicar foto.');
       }
     } catch (error) {
-      console.error('Erro ao enviar postagem:', error);
-      alert('Não foi possível conectar ao servidor.');
+      console.error('Erro ao publicar:', error);
     }
   }
 
-  function alternarSeguir(id) {
-    setSeguindoIds((lista) =>
-      lista.includes(id) ? lista.filter((item) => item !== id) : [...lista, id]
-    );
+
+  async function adicionarPet({ nome, arquivo }) {
+    if (!usuario) return;
+    const formData = new FormData();
+    formData.append('usuarioId', usuario.id);
+    formData.append('nome', nome);
+    if (arquivo) formData.append('foto', arquivo);
+
+    try {
+      const resposta = await fetch(`${API_URL}/auth/pets`, {
+        method: 'POST',
+        body: formData,
+      });
+      if (resposta.ok) {
+        const novoPet = await resposta.json();
+        setMeusPets((lista) => [...lista, novoPet]);
+      }
+    } catch (error) {
+      console.error('Erro ao cadastrar pet:', error);
+    }
   }
 
-  const petsCombinados = (() => {
-    if (!usuario) return meusPets;
-    const mapa = new Map();
-    meusPets.forEach((p) => mapa.set(p.nome.toLowerCase(), p));
-    postagens
-      .filter((p) => p.usuarioId === usuario.id)
-      .forEach((post) => {
-        const chave = post.petNome.toLowerCase();
-        if (!mapa.has(chave)) {
-          mapa.set(chave, {
-            id: `post-pet-${chave}`,
-            nome: post.petNome,
-            foto: post.imagem,
-          });
-        }
+  async function removerPet(petId) {
+    try {
+      const resposta = await fetch(`${API_URL}/auth/pets/${petId}`, {
+        method: 'DELETE',
       });
-    return Array.from(mapa.values());
-  })();
+      if (resposta.ok) {
+        setMeusPets((lista) => lista.filter((p) => p.id !== petId));
+      }
+    } catch (error) {
+      console.error('Erro ao remover pet:', error);
+    }
+  }
+
+  async function alternarSeguir(alvoId) {
+    if (!usuario) return;
+    try {
+      const resposta = await fetch(`${API_URL}/auth/seguir`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seguidorId: usuario.id, seguidoId: alvoId }),
+      });
+      if (resposta.ok) {
+        const { seguindo } = await resposta.json();
+        setSeguindoIds((lista) =>
+          seguindo ? [...lista, alvoId] : lista.filter((id) => id !== alvoId)
+        );
+      }
+    } catch (error) {
+      console.error('Erro ao seguir:', error);
+    }
+  }
 
   const postAberto = postagens.find((p) => p.id === postAbertoId) || null;
 
@@ -247,11 +287,7 @@ export default function App() {
         />
       );
     }
-
-    if (tela === 'esqueci-senha') {
-      return <EsqueciSenha voltarLogin={() => setTela('login')} />;
-    }
-
+    
     return (
       <Login
         irParaCadastro={() => setTela('cadastro')}
@@ -271,9 +307,12 @@ export default function App() {
             localStorage.setItem('petlove_usuario', JSON.stringify(atualizado));
           }}
           postagensUsuario={postagens.filter((p) => p.usuarioId === usuario.id)}
-          meusPets={petsCombinados}
-          onAdicionarPet={(novoPet) => setMeusPets([...meusPets, novoPet])}
-          onRemoverPet={(id) => setMeusPets(meusPets.filter((p) => p.id !== id))}
+          postagensSalvas={postagens.filter((p) => p.salvosUsuarios?.includes(usuario.id))}
+          seguidoresCount={seguidoresCount}
+          seguindoCount={seguindoIds.length}
+          meusPets={meusPets}
+          onAdicionarPet={adicionarPet}
+          onRemoverPet={removerPet}
           onAbrirPost={(post) => setPostAbertoId(post.id)}
           onCurtir={alternarCurtida}
           mudarTela={setTela}
@@ -282,7 +321,7 @@ export default function App() {
 
       {tela === 'criar' && (
         <CriarPublicacao
-          meusPets={petsCombinados}
+          meusPets={meusPets}
           onPublicar={adicionarPublicacao}
           voltar={() => setTela('feed')}
         />
@@ -321,6 +360,7 @@ export default function App() {
         <Feed
           postagens={postagens}
           usuarioAtual={usuario}
+          seguindoIds={seguindoIds}
           onCurtir={alternarCurtida}
           onAbrirPost={(post) => setPostAbertoId(post.id)}
           mudarTela={setTela}
@@ -332,6 +372,8 @@ export default function App() {
         usuarioAtual={usuario}
         onFechar={() => setPostAbertoId(null)}
         onCurtir={alternarCurtida}
+        onSalvar={alternarSalvarPost}
+        onExcluirPost={excluirPublicacao}
         onComentar={enviarComentario}
         onApagarComentario={apagarComentario}
       />

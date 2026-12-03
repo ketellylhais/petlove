@@ -3,7 +3,7 @@ import mascote from '../assets/mascote.png';
 import { API_URL } from '../services/api';
 import './Auth.css';
 
-export default function Login({ irParaCadastro, onLoginSucesso, irParaEsqueciSenha }) {
+export default function Login({ irParaCadastro, onLoginSucesso }) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -96,7 +96,6 @@ export default function Login({ irParaCadastro, onLoginSucesso, irParaEsqueciSen
             </div>
           </div>
 
-         <button type="button" className="auth-link-btn" style={{ alignSelf: 'flex-end' }} onClick={irParaEsqueciSenha}>Esqueci minha senha</button>
 
           <button type="submit" className="auth-button" disabled={carregando}>
             {carregando ? 'Entrando...' : 'Entrar'} <span>→</span>

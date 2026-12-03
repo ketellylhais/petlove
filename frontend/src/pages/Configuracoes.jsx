@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { API_URL } from '../services/api';
 import './AppPages.css';
 
 export default function Configuracoes({ usuario, voltar, sair, onExcluirConta }) {
@@ -6,18 +7,42 @@ export default function Configuracoes({ usuario, voltar, sair, onExcluirConta })
   const [notifSeguidores, setNotifSeguidores] = useState(true);
   const [contaPrivada, setContaPrivada] = useState(false);
   const [alterandoSenha, setAlterandoSenha] = useState(false);
+  const [senhaAtual, setSenhaAtual] = useState('');
   const [novaSenha, setNovaSenha] = useState('');
+  const [erroSenha, setErroSenha] = useState('');
   const [mensagemSalva, setMensagemSalva] = useState('');
   const [confirmandoExclusao, setConfirmandoExclusao] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
 
-  function salvarSenha(e) {
+  async function salvarSenha(e) {
     e.preventDefault();
-    if (!novaSenha.trim()) return;
-    setNovaSenha('');
-    setAlterandoSenha(false);
-    setMensagemSalva('Senha atualizada com sucesso!');
-    setTimeout(() => setMensagemSalva(''), 3000);
+    setErroSenha('');
+
+    try {
+      const resposta = await fetch(`${API_URL}/auth/alterar-senha`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          usuarioId: usuario.id,
+          senhaAtual,
+          novaSenha,
+        }),
+      });
+
+      const dados = await resposta.json();
+      if (!resposta.ok) {
+        setErroSenha(dados.erro || 'Não foi possível alterar a senha.');
+        return;
+      }
+
+      setSenhaAtual('');
+      setNovaSenha('');
+      setAlterandoSenha(false);
+      setMensagemSalva('Senha atualizada com segurança!');
+      setTimeout(() => setMensagemSalva(''), 3500);
+    } catch {
+      setErroSenha('Erro ao conectar com o servidor.');
+    }
   }
 
   async function confirmarExcluir() {
@@ -51,7 +76,7 @@ export default function Configuracoes({ usuario, voltar, sair, onExcluirConta })
             <div className="settings-row">
               <div>
                 <div className="settings-label">E-mail cadastrado</div>
-                <div className="settings-desc">{usuario.email || 'tutor@petlove.com'}</div>
+                <div className="settings-desc">{usuario.email}</div>
               </div>
             </div>
 
@@ -65,14 +90,28 @@ export default function Configuracoes({ usuario, voltar, sair, onExcluirConta })
               <button
                 type="button"
                 className="section-link"
-                onClick={() => setAlterandoSenha(!alterandoSenha)}
+                onClick={() => {
+                  setAlterandoSenha(!alterandoSenha);
+                  setErroSenha('');
+                }}
               >
                 {alterandoSenha ? 'Cancelar' : 'Alterar'}
               </button>
             </div>
 
             {alterandoSenha && (
-              <form onSubmit={salvarSenha} style={{ marginTop: '10px', display: 'flex', gap: '8px' }}>
+              <form onSubmit={salvarSenha} style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {erroSenha && (
+                  <p style={{ color: '#b54747', fontSize: '12px', fontWeight: 600 }}>{erroSenha}</p>
+                )}
+                <input
+                  type="password"
+                  className="mini-input"
+                  placeholder="Digite sua senha atual"
+                  value={senhaAtual}
+                  onChange={(e) => setSenhaAtual(e.target.value)}
+                  required
+                />
                 <input
                   type="password"
                   className="mini-input"
@@ -82,7 +121,7 @@ export default function Configuracoes({ usuario, voltar, sair, onExcluirConta })
                   required
                 />
                 <button type="submit" className="follow-btn">
-                  Salvar
+                  Salvar nova senha
                 </button>
               </form>
             )}

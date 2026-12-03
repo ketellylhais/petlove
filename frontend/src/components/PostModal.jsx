@@ -5,6 +5,7 @@ export default function PostModal({
   usuarioAtual,
   onFechar,
   onCurtir,
+  onSalvar,
   onComentar,
   onApagarComentario,
 }) {
@@ -14,6 +15,7 @@ export default function PostModal({
   if (!post) return null;
 
   const jaCurtiu = post.curtidasUsuarios?.includes(usuarioAtual?.id) || post.curtido;
+  const jaSalvou = post.salvosUsuarios?.includes(usuarioAtual?.id);
 
   function handleDuploClique() {
     setCoracaoAnimado(true);
@@ -62,7 +64,15 @@ export default function PostModal({
                 {post.curtidas} {post.curtidas === 1 ? 'curtida' : 'curtidas'}
               </span>
             </button>
-            <span className="modal-hint">Toque duas vezes na foto para curtir</span>
+
+            <button
+              type="button"
+              className="section-link"
+              style={{ fontWeight: 700, color: jaSalvou ? '#4f6d7f' : '#7d796f' }}
+              onClick={() => onSalvar(post.id)}
+            >
+              {jaSalvou ? '🔖 Salvo' : '🔖 Salvar'}
+            </button>
           </div>
 
           {post.legenda && (
