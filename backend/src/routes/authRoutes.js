@@ -2,26 +2,16 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
 const prisma = require('../lib/prisma');
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'petlove_chave_secreta_2026';
 
-const uploadDir = path.join(__dirname, '../../uploads');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
-  },
+// Armazena em memória para converter diretamente em Base64 (persiste no banco mesmo após reinícios do Render)
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // limite de 5MB por foto
 });
-const upload = multer({ storage });
 
 function formatarUsuario(u) {
   return {
@@ -78,7 +68,7 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// PUT /api/auth/usuario/:id - Atualiza perfil e avatar no banco
+// PUT /api/auth/usuario/:id - Atualiza perfil e avatar em Base64 no banco
 router.put('/usuario/:id', upload.single('avatar'), async (req, res) => {
   try {
     const usuarioId = Number(req.params.id);
@@ -89,7 +79,8 @@ router.put('/usuario/:id', upload.single('avatar'), async (req, res) => {
     if (bio !== undefined) dadosAtualizacao.bio = bio;
     if (localizacao !== undefined) dadosAtualizacao.localizacao = localizacao;
     if (req.file) {
-      dadosAtualizacao.avatar = `http://localhost:3001/uploads/${req.file.filename}`;
+      const base64 = req.file.buffer.toString('base64');
+      dadosAtualizacao.avatar = `data:${req.file.mimetype};base64,${base64}`;
     }
 
     const atualizado = await prisma.usuario.update({
@@ -201,11 +192,15 @@ router.get('/usuario/:id/dados-sociais', async (req, res) => {
   }
 });
 
-// POST /api/auth/pets - Cadastra pet com foto no banco
+// POST /api/auth/pets - Cadastra pet com foto em Base64 no banco
 router.post('/pets', upload.single('foto'), async (req, res) => {
   try {
     const { usuarioId, nome, especie } = req.body;
-    const fotoUrl = req.file ? `http://localhost:3001/uploads/${req.file.filename}` : null;
+    let fotoUrl = null;
+    if (req.file) {
+      const base64 = req.file.buffer.toString('base64');
+      fotoUrl = `data:${req.file.mimetype};base64,${base64}`;
+    }
 
     const pet = await prisma.pet.create({
       data: {

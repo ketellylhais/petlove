@@ -1,24 +1,14 @@
 const express = require('express');
 const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
 const prisma = require('../lib/prisma');
 
 const router = express.Router();
 
-const uploadDir = path.join(__dirname, '../../uploads');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
-  },
+// Armazena em memória para converter diretamente em Base64 (persiste no banco mesmo após reinícios do Render)
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // limite de 5MB por foto
 });
-const upload = multer({ storage });
 
 // GET /api/postagens
 router.get('/', async (req, res) => {
@@ -73,7 +63,10 @@ router.post('/', upload.single('imagem'), async (req, res) => {
 
     const userIdNum = Number(usuarioId);
     const nomeDoPet = (petNome || 'Meu Pet').trim();
-    const midiaUrl = `http://localhost:3001/uploads/${req.file.filename}`;
+
+    // Converte o buffer da imagem para Data URL (data:image/jpeg;base64,...)
+    const base64 = req.file.buffer.toString('base64');
+    const midiaUrl = `data:${req.file.mimetype};base64,${base64}`;
 
     let pet = await prisma.pet.findFirst({
       where: { usuarioId: userIdNum, nome: nomeDoPet },
@@ -120,7 +113,7 @@ router.post('/', upload.single('imagem'), async (req, res) => {
   }
 });
 
-// DELETE /api/postagens/:id - Apaga uma publicação do banco e a foto do servidor
+// DELETE /api/postagens/:id
 router.delete('/:id', async (req, res) => {
   try {
     const postagemId = Number(req.params.id);
@@ -137,14 +130,6 @@ router.delete('/:id', async (req, res) => {
 
     if (usuarioId && postagem.pet.usuarioId !== usuarioId) {
       return res.status(403).json({ erro: 'Você só pode apagar suas próprias publicações.' });
-    }
-
-    if (postagem.midiaUrl) {
-      const nomeArquivo = path.basename(postagem.midiaUrl);
-      const caminhoArquivo = path.join(uploadDir, nomeArquivo);
-      if (fs.existsSync(caminhoArquivo)) {
-        fs.unlinkSync(caminhoArquivo);
-      }
     }
 
     await prisma.postagem.delete({ where: { id: postagemId } });
