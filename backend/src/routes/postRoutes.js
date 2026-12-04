@@ -4,10 +4,9 @@ const prisma = require('../lib/prisma');
 
 const router = express.Router();
 
-// Armazena em memória para converter diretamente em Base64 (persiste no banco mesmo após reinícios do Render)
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // limite de 5MB por foto
+  limits: { fileSize: 20 * 1024 * 1024 },
 });
 
 // GET /api/postagens
@@ -63,8 +62,6 @@ router.post('/', upload.single('imagem'), async (req, res) => {
 
     const userIdNum = Number(usuarioId);
     const nomeDoPet = (petNome || 'Meu Pet').trim();
-
-    // Converte o buffer da imagem para Data URL (data:image/jpeg;base64,...)
     const base64 = req.file.buffer.toString('base64');
     const midiaUrl = `data:${req.file.mimetype};base64,${base64}`;
 

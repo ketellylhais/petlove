@@ -7,10 +7,9 @@ const prisma = require('../lib/prisma');
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'petlove_chave_secreta_2026';
 
-// Armazena em memória para converter diretamente em Base64 (persiste no banco mesmo após reinícios do Render)
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // limite de 5MB por foto
+  limits: { fileSize: 20 * 1024 * 1024 },
 });
 
 function formatarUsuario(u) {
@@ -68,7 +67,7 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// PUT /api/auth/usuario/:id - Atualiza perfil e avatar em Base64 no banco
+// PUT /api/auth/usuario/:id
 router.put('/usuario/:id', upload.single('avatar'), async (req, res) => {
   try {
     const usuarioId = Number(req.params.id);
@@ -95,7 +94,7 @@ router.put('/usuario/:id', upload.single('avatar'), async (req, res) => {
   }
 });
 
-// POST /api/auth/alterar-senha - Exige senha atual antes de alterar
+// POST /api/auth/alterar-senha
 router.post('/alterar-senha', async (req, res) => {
   try {
     const { usuarioId, senhaAtual, novaSenha } = req.body;
@@ -126,7 +125,7 @@ router.post('/alterar-senha', async (req, res) => {
   }
 });
 
-// GET /api/auth/usuarios - Lista usuários cadastrados
+// GET /api/auth/usuarios
 router.get('/usuarios', async (req, res) => {
   try {
     const usuarios = await prisma.usuario.findMany({
@@ -151,7 +150,7 @@ router.get('/usuarios', async (req, res) => {
   }
 });
 
-// GET /api/auth/usuario/:id/dados-sociais - Pets, seguidores, seguindo e notificações
+// GET /api/auth/usuario/:id/dados-sociais
 router.get('/usuario/:id/dados-sociais', async (req, res) => {
   try {
     const usuarioId = Number(req.params.id);
@@ -192,7 +191,7 @@ router.get('/usuario/:id/dados-sociais', async (req, res) => {
   }
 });
 
-// POST /api/auth/pets - Cadastra pet com foto em Base64 no banco
+// POST /api/auth/pets
 router.post('/pets', upload.single('foto'), async (req, res) => {
   try {
     const { usuarioId, nome, especie } = req.body;
@@ -229,7 +228,7 @@ router.delete('/pets/:id', async (req, res) => {
   }
 });
 
-// POST /api/auth/seguir - Alterna seguir/deixar de seguir e cria notificação
+// POST /api/auth/seguir
 router.post('/seguir', async (req, res) => {
   try {
     const seguidorId = Number(req.body.seguidorId);
